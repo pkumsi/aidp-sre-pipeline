@@ -70,6 +70,204 @@ The goal of this project is to demonstrate core Data Platform and Site Reliabili
 
 ---
 
+## Getting Started
+
+### Prerequisites
+
+* Docker Desktop
+* Kind
+* kubectl
+* Helm
+* Python 3.11+
+* Git
+
+### Clone Repository
+
+```bash
+git clone https://github.com/pkumsi/aidp-sre-pipeline.git
+cd aidp-sre-pipeline
+```
+
+### Create Kubernetes Cluster
+
+```bash
+kind create cluster --name aidp-sre
+```
+
+Verify:
+
+```bash
+kubectl get nodes
+```
+
+---
+
+## Deploy Infrastructure
+
+### Create Namespace
+
+```bash
+kubectl create namespace data-platform
+```
+
+### Deploy MinIO
+
+```bash
+helm repo add minio https://charts.min.io/
+helm repo update
+
+helm install minio minio/minio \
+  --namespace data-platform \
+  --set rootUser=minio \
+  --set rootPassword=minio123 \
+  --set mode=standalone \
+  --set replicas=1 \
+  --set persistence.enabled=false
+```
+
+### Access MinIO Console
+
+```bash
+kubectl port-forward svc/minio-console 9001:9090 -n data-platform
+```
+
+Open:
+
+```text
+http://localhost:9001
+```
+
+Credentials:
+
+```text
+Username: minio
+Password: minio123
+```
+
+---
+
+## Build and Run Spark Pipeline
+
+### Build Docker Image
+
+```bash
+docker build -t aidp-spark-job:local -f spark-job/Dockerfile .
+```
+
+### Load Image into Kind
+
+```bash
+kind load docker-image aidp-spark-job:local --name aidp-sre
+```
+
+### Run Spark Job
+
+```bash
+kubectl apply -f k8s/test-job.yaml
+```
+
+### View Logs
+
+```bash
+kubectl logs job/spark-test -n data-platform
+```
+
+Expected output:
+
+```text
+Committed snapshot ...
+Committed a new metadata file ...
+Successfully wrote events to Iceberg table in MinIO
+```
+
+---
+
+## Deploy Metrics Exporter
+
+```bash
+kubectl apply -f k8s/metrics-exporter.yaml
+```
+
+### Access Metrics
+
+```bash
+kubectl port-forward svc/metrics-exporter 8000:8000 -n data-platform
+```
+
+Open:
+
+```text
+http://localhost:8000/metrics
+```
+
+---
+
+## Deploy Monitoring Stack
+
+### Install Prometheus & Grafana
+
+```bash
+helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+helm repo update
+
+helm install monitoring prometheus-community/kube-prometheus-stack \
+  --namespace monitoring \
+  --create-namespace \
+  --set grafana.adminPassword=admin123
+```
+
+### Access Grafana
+
+```bash
+kubectl port-forward svc/monitoring-grafana 3000:80 -n monitoring
+```
+
+Open:
+
+```text
+http://localhost:3000
+```
+
+Credentials:
+
+```text
+Username: admin
+Password: admin123
+```
+
+### Access Prometheus
+
+```bash
+kubectl port-forward svc/monitoring-kube-prometheus-prometheus 9090:9090 -n monitoring
+```
+
+Open:
+
+```text
+http://localhost:9090
+```
+
+---
+
+## Trigger a Fresh Snapshot
+
+To simulate a successful pipeline run:
+
+```bash
+kubectl delete job spark-test -n data-platform --ignore-not-found
+kubectl apply -f k8s/test-job.yaml
+```
+
+The Grafana dashboard should automatically update:
+
+```text
+Pipeline Health: Healthy
+Freshness Age: Low
+Last Snapshot Time: Updated
+```
+
+---
+
 ## Reliability Features
 
 ### Pipeline Freshness Monitoring
