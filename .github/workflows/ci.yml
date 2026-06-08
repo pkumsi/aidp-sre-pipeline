@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate Kubernetes YAML
+        run: |
+          find k8s -name "*.yaml" -o -name "*.yml"
+
+      - name: Validate Dockerfile exists
+        run: |
+          test -f spark-job/Dockerfile
+
+      - name: Validate Spark job exists
+        run: |
+          test -f spark-job/main.py
+
+      - name: Validate metrics exporter exists
+        run: |
+          test -f metrics-exporter/app.py

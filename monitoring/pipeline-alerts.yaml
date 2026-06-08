@@ -1,0 +1,19 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: pipeline-alerts
+  namespace: monitoring
+  labels:
+    release: monitoring
+spec:
+  groups:
+  - name: aidp-sre-pipeline
+    rules:
+    - alert: PipelineSnapshotStale
+      expr: pipeline_freshness_age_seconds > 300
+      for: 1m
+      labels:
+        severity: warning
+      annotations:
+        summary: "Iceberg pipeline snapshot is stale"
+        description: "No fresh Iceberg snapshot has been written in over 5 minutes."
